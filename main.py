@@ -16,7 +16,10 @@ from pydantic import BaseModel, Field
 logger = logging.getLogger("uvicorn.error")
 ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;]*m")
 BASE_DIR = Path(__file__).resolve().parent
-COOKIES_FILE = BASE_DIR / "cookies.txt"
+COOKIE_CANDIDATES = (
+    Path("/etc/secrets/cookies.txt"),
+    BASE_DIR / "cookies.txt",
+)
 
 app = FastAPI(
     title="Video Indirme API",
@@ -138,7 +141,19 @@ def clear_temp_dir_contents(temp_dir: str) -> None:
                 pass
 
 
-def _run_yt_dlp(url: str, temp_dir: str, ydl_logger: YtdlpLogger, use_cookies: bool) -> tuple[str, str]:
+def get_cookies_file() -> Path | None:
+    for candidate in COOKIE_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _run_yt_dlp(
+    url: str,
+    temp_dir: str,
+    ydl_logger: YtdlpLogger,
+    cookie_file: Path | None = None,
+) -> tuple[str, str]:
     output_template = os.path.join(temp_dir, "%(id)s.%(ext)s")
 
     ydl_opts = {
@@ -161,8 +176,11 @@ def _run_yt_dlp(url: str, temp_dir: str, ydl_logger: YtdlpLogger, use_cookies: b
         ],
     }
 
-    if use_cookies and COOKIES_FILE.is_file():
-        ydl_opts["cookiefile"] = str(COOKIES_FILE)
+    temp_cookie_name = "_cookies.txt"
+    if cookie_file and cookie_file.is_file():
+        temp_cookie_path = Path(temp_dir) / temp_cookie_name
+        shutil.copyfile(cookie_file, temp_cookie_path)
+        ydl_opts["cookiefile"] = str(temp_cookie_path)
 
     with yt_dlp.YoutubeDL(ydl_opts) as ydl:
         info = ydl.extract_info(url, download=True)
@@ -187,7 +205,10 @@ def _run_yt_dlp(url: str, temp_dir: str, ydl_logger: YtdlpLogger, use_cookies: b
                 file_path = str(mp4_files[0])
 
         if not file_path:
-            all_files = [p for p in Path(temp_dir).iterdir() if p.is_file()]
+            all_files = [
+                p for p in Path(temp_dir).iterdir()
+                if p.is_file() and p.name != temp_cookie_name
+            ]
             if all_files:
                 file_path = str(all_files[0])
 
@@ -200,18 +221,19 @@ def _run_yt_dlp(url: str, temp_dir: str, ydl_logger: YtdlpLogger, use_cookies: b
 
 
 def download_video_to_temp(url: str, temp_dir: str, ydl_logger: YtdlpLogger) -> tuple[str, str]:
-    use_cookies = COOKIES_FILE.is_file()
+    cookie_file = get_cookies_file()
     try:
-        return _run_yt_dlp(url, temp_dir, ydl_logger, use_cookies=use_cookies)
+        return _run_yt_dlp(url, temp_dir, ydl_logger, cookie_file=cookie_file)
     except Exception as exc:
-        if use_cookies and is_instagram_url(url):
+        if cookie_file is not None and is_instagram_url(url):
             logger.warning(
-                "Instagram için cookies.txt ile indirme başarısız oldu (%s). Çerezsiz (fallback) tekrar deneniyor...",
+                "Instagram için cookies.txt (%s) ile indirme başarısız oldu (%s). Çerezsiz (fallback) tekrar deneniyor...",
+                cookie_file,
                 strip_ansi(str(exc)),
             )
             clear_temp_dir_contents(temp_dir)
             ydl_logger.errors.clear()
-            return _run_yt_dlp(url, temp_dir, ydl_logger, use_cookies=False)
+            return _run_yt_dlp(url, temp_dir, ydl_logger, cookie_file=None)
         raise
 
 
