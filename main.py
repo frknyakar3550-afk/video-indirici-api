@@ -158,10 +158,12 @@ def _run_yt_dlp(
 
     ydl_opts = {
         "format": (
-            "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
-            "best[vcodec^=avc1][ext=mp4]/"
-            "best[ext=mp4]/"
-            "best"
+        "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
+        "best[vcodec^=avc1][ext=mp4]/"
+        "bv*[ext=mp4]+ba[ext=m4a]/"
+        "b[ext=mp4]/"
+        "bv*+ba/b"
+    ),
         ),
         "merge_output_format": "mp4",
         "outtmpl": output_template,
