@@ -164,7 +164,7 @@ def _run_yt_dlp(
         "b[ext=mp4]/"
         "bv*+ba/b"
     ),
-        ),
+        
         "merge_output_format": "mp4",
         "outtmpl": output_template,
         "noplaylist": True,
