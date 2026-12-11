@@ -157,6 +157,7 @@ def _run_yt_dlp(
     output_template = os.path.join(temp_dir, "%(id)s.%(ext)s")
 
     ydl_opts = {
+        "extractor_args": {"youtube": {"player_client": ["tv", "web_safari", "default"]}},
         "format": (
         "bestvideo[vcodec^=avc1][ext=mp4]+bestaudio[ext=m4a]/"
         "best[vcodec^=avc1][ext=mp4]/"
